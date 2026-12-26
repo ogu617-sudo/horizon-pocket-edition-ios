@@ -33,3 +33,5 @@ pub mod diagnostics;
 pub mod orb_limits;
 pub mod performance;
 pub mod startup_clock;
+
+pub(crate) mod touch_i18n;

@@ -1337,6 +1337,7 @@ impl<'a> Ui<'a> {
     // ---- text ----
     /// The advance of `text` in dp.
     pub fn measure(&self, face: Face, size: f32, text: &str) -> f32 {
+        let text = crate::touch_i18n::translate(text);
         let px = (size * self.density * 4.0).round() / 4.0;
         with_cache(self.atlas, |c| {
             let font = c.fonts.face(face);
@@ -1367,6 +1368,8 @@ impl<'a> Ui<'a> {
         color: u32,
         text: &str,
     ) -> f32 {
+        // The hub's labels are English literals; a Chinese game reads them here.
+        let text = crate::touch_i18n::translate(text);
         let px = (size * self.density * 4.0).round() / 4.0;
         let real = color >> 24 != 0;
         let (x0, y0) = (self.px_x(x), self.px_y(y));

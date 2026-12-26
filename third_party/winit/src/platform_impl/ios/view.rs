@@ -5,22 +5,24 @@ use std::collections::HashMap;
 use objc2::rc::Retained;
 use objc2::runtime::{NSObjectProtocol, ProtocolObject};
 use objc2::{declare_class, msg_send, msg_send_id, mutability, sel, ClassType, DeclaredClass};
-use objc2_foundation::{CGFloat, CGPoint, CGRect, MainThreadMarker, NSObject, NSSet, NSString};
+use objc2_foundation::{
+    CGFloat, CGPoint, CGRect, CGSize, MainThreadMarker, NSObject, NSRange, NSSet, NSString,
+};
 use objc2_ui_kit::{
-    UICoordinateSpace, UIDevice, UIEvent, UIForceTouchCapability, UIGestureRecognizer,
+    UIColor, UICoordinateSpace, UIDevice, UIEvent, UIForceTouchCapability, UIGestureRecognizer,
     UIGestureRecognizerDelegate, UIGestureRecognizerState, UIHoverGestureRecognizer, UIKeyInput,
     UIPanGestureRecognizer, UIPinchGestureRecognizer, UIPress, UIPressesEvent, UIResponder,
-    UIRotationGestureRecognizer, UITapGestureRecognizer, UITextInputTraits, UITouch, UITouchPhase,
-    UITouchType, UITraitEnvironment, UIUserInterfaceIdiom, UIView,
+    UIRotationGestureRecognizer, UIScrollViewDelegate, UITapGestureRecognizer,
+    UITextAutocapitalizationType, UITextAutocorrectionType, UITextInput, UITextInputTraits,
+    UITextSpellCheckingType, UITextView, UITextViewDelegate, UITouch, UITouchPhase, UITouchType,
+    UITraitEnvironment, UIUserInterfaceIdiom, UIView,
 };
 
 use super::app_state::{self, EventWrapper};
 use super::window::WinitUIWindow;
 use crate::dpi::PhysicalPosition;
-use crate::event::{ElementState, Event, Force, KeyEvent, Touch, TouchPhase, WindowEvent};
-use crate::keyboard::{
-    Key, KeyCode, KeyLocation, ModifiersState, NamedKey, PhysicalKey,
-};
+use crate::event::{ElementState, Event, Force, Ime, KeyEvent, Touch, TouchPhase, WindowEvent};
+use crate::keyboard::{Key, KeyCode, KeyLocation, ModifiersState, NamedKey, PhysicalKey};
 use crate::platform_impl::platform::DEVICE_ID;
 use crate::platform_impl::KeyEventExtra;
 use crate::window::{WindowAttributes, WindowId as RootWindowId};
@@ -37,6 +39,16 @@ pub struct WinitViewState {
     pan_last_delta: Cell<CGPoint>,
     ime_allowed: Cell<bool>,
     hidden_input: Retained<UIView>,
+    /// A real `UITextView`, made first responder while an input method is allowed.
+    ///
+    /// `UIKeyInput` (what this view implements) can only take finished keys, so a
+    /// Chinese keyboard cannot compose into it: the candidate bar appears and the
+    /// chosen characters never arrive. A `UITextView` conforms to `UITextInput`,
+    /// composes, and its committed text is forwarded as `Ime::Commit`.
+    ime_view: RefCell<Option<Retained<UITextView>>>,
+    /// What the game's field already has from this `UITextView` (its own text grows
+    /// with every edit, the game's field only takes the difference).
+    ime_shadow: RefCell<String>,
     held_keys: RefCell<HashMap<usize, KeyEvent>>,
     mouse: super::hardware_mouse::Mouse,
 }
@@ -406,6 +418,40 @@ declare_class!(
             self.handle_delete_backward()
         }
     }
+
+    // The shell's `UITextView` reports here. While a keyboard composes, the view
+    // holds marked text (pinyin and the like) that the game must not receive; only
+    // the committed line is forwarded, as `Ime::Commit`.
+    unsafe impl UIScrollViewDelegate for WinitView {}
+
+    unsafe impl UITextViewDelegate for WinitView {
+        #[method(textViewDidChange:)]
+        fn text_view_did_change(&self, text_view: &UITextView) {
+            if unsafe { text_view.markedTextRange() }.is_some() {
+                return;
+            }
+            let text = unsafe { text_view.text() }.to_string();
+            self.flush_ime_text(&text);
+        }
+
+        #[method(textView:shouldChangeTextInRange:replacementText:)]
+        fn text_view_should_change_text(
+            &self,
+            text_view: &UITextView,
+            _range: NSRange,
+            text: &NSString,
+        ) -> objc2::runtime::Bool {
+            if text.to_string() == "\n" {
+                // Enter submits the line and closes the keyboard: the next open
+                // starts from an empty line, as the game's field also does.
+                unsafe { text_view.setText(Some(&NSString::from_str(""))) };
+                self.ivars().ime_shadow.borrow_mut().clear();
+                self.emit_ime_key(Key::Named(NamedKey::Enter), PhysicalKey::Code(KeyCode::Enter));
+                return objc2::runtime::Bool::NO;
+            }
+            objc2::runtime::Bool::YES
+        }
+    }
 );
 
 impl WinitView {
@@ -425,6 +471,8 @@ impl WinitView {
             pan_last_delta: Cell::new(CGPoint { x: 0.0, y: 0.0 }),
             ime_allowed: Cell::new(false),
             hidden_input: unsafe { UIView::new(mtm) },
+            ime_view: RefCell::new(None),
+            ime_shadow: RefCell::new(String::new()),
             held_keys: RefCell::new(HashMap::new()),
             mouse: super::hardware_mouse::Mouse::default(),
         });
@@ -658,18 +706,147 @@ impl WinitView {
             self.ivars().mouse.update(
                 RootWindowId(window.id()),
                 phone,
-                (bounds.size.width as f64 * scale, bounds.size.height as f64 * scale),
+                (
+                    bounds.size.width as f64 * scale,
+                    bounds.size.height as f64 * scale,
+                ),
                 scale,
             );
         }
     }
 
     pub(crate) fn set_ime_allowed(&self, allowed: bool) {
-        self.ivars().ime_allowed.set(allowed);
-        unsafe {
-            self.reloadInputViews();
-            self.becomeFirstResponder();
+        let was_allowed = self.ivars().ime_allowed.replace(allowed);
+        if allowed {
+            let view = self.ime_text_view();
+            unsafe { view.becomeFirstResponder() };
+        } else {
+            if was_allowed {
+                if let Some(view) = self.ivars().ime_view.borrow_mut().take() {
+                    unsafe {
+                        view.resignFirstResponder();
+                        view.removeFromSuperview();
+                    }
+                }
+                self.ivars().ime_shadow.borrow_mut().clear();
+            }
+            unsafe {
+                self.reloadInputViews();
+                self.becomeFirstResponder();
+            }
         }
+    }
+
+    /// The hidden `UITextView` that composes for the game, created on first use.
+    fn ime_text_view(&self) -> Retained<UITextView> {
+        if let Some(view) = self.ivars().ime_view.borrow().as_ref() {
+            return view.clone();
+        }
+        let mtm = MainThreadMarker::from(self);
+        let bounds = self.bounds();
+        let frame = CGRect::new(
+            CGPoint::new(0.0, bounds.size.height - 1.0),
+            CGSize::new(1.0, 1.0),
+        );
+        let view: Retained<UITextView> =
+            unsafe { msg_send_id![mtm.alloc::<UITextView>(), initWithFrame: frame] };
+        unsafe {
+            view.setBackgroundColor(Some(&UIColor::clearColor()));
+            view.setTextColor(Some(&UIColor::clearColor()));
+            view.setTintColor(Some(&UIColor::clearColor()));
+            view.setAlpha(0.02);
+            view.setAutocorrectionType(UITextAutocorrectionType::No);
+            view.setAutocapitalizationType(UITextAutocapitalizationType::None);
+            view.setSpellCheckingType(UITextSpellCheckingType::No);
+            view.setDelegate(Some(ProtocolObject::from_ref(self)));
+        }
+        unsafe { self.addSubview(&view) };
+        *self.ivars().ime_view.borrow_mut() = Some(view.clone());
+        view
+    }
+
+    /// Forwards what the input method committed since the last call: the text view
+    /// holds the whole line, the game's field only the difference.
+    fn flush_ime_text(&self, text: &str) {
+        let mut shadow = self.ivars().ime_shadow.borrow_mut();
+        if shadow.as_str() == text {
+            return;
+        }
+        if let Some(added) = text.strip_prefix(shadow.as_str()) {
+            let added = added.to_string();
+            *shadow = text.to_string();
+            drop(shadow);
+            self.commit_ime(&added);
+            return;
+        }
+        if let Some(removed) = shadow.strip_prefix(text) {
+            let count = removed.chars().count();
+            *shadow = text.to_string();
+            drop(shadow);
+            for _ in 0..count {
+                self.handle_delete_backward();
+            }
+            return;
+        }
+        // An edit in the middle: drop what no longer matches, then type the tail.
+        let common = shadow
+            .chars()
+            .zip(text.chars())
+            .take_while(|(a, b)| a == b)
+            .count();
+        let dropped = shadow.chars().count() - common;
+        let tail: String = text.chars().skip(common).collect();
+        *shadow = text.to_string();
+        drop(shadow);
+        for _ in 0..dropped {
+            self.handle_delete_backward();
+        }
+        self.commit_ime(&tail);
+    }
+
+    fn commit_ime(&self, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        let Some(window) = self.window() else {
+            return;
+        };
+        let window_id = RootWindowId(window.id());
+        app_state::handle_nonuser_event(
+            MainThreadMarker::from(self),
+            EventWrapper::StaticEvent(Event::WindowEvent {
+                window_id,
+                event: WindowEvent::Ime(Ime::Commit(text.to_string().into())),
+            }),
+        );
+    }
+
+    fn emit_ime_key(&self, logical_key: Key, physical_key: PhysicalKey) {
+        let Some(window) = self.window() else {
+            return;
+        };
+        let window_id = RootWindowId(window.id());
+        app_state::handle_nonuser_events(
+            MainThreadMarker::from(self),
+            [ElementState::Pressed, ElementState::Released].map(|state| {
+                EventWrapper::StaticEvent(Event::WindowEvent {
+                    window_id,
+                    event: WindowEvent::KeyboardInput {
+                        device_id: DEVICE_ID,
+                        event: KeyEvent {
+                            state,
+                            logical_key: logical_key.clone(),
+                            physical_key,
+                            platform_specific: KeyEventExtra {},
+                            repeat: false,
+                            location: KeyLocation::Standard,
+                            text: None,
+                        },
+                        is_synthetic: false,
+                    },
+                })
+            }),
+        );
     }
 
     fn emit_hardware_key(&self, event: KeyEvent) {

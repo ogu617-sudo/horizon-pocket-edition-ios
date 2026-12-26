@@ -1,0 +1,472 @@
+//! Chinese for the touch hub (the Control Hub and its property pages).
+//!
+//! Those screens are drawn from English literals in `android_control_ui.rs`; they were
+//! never routed through `lang/<code>.json`, so a Chinese game still showed them in
+//! English. The one choke point every label passes is `android_control_theme::Ui`, which
+//! asks here before measuring and drawing, so the layout sees the translated width too.
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+/// Whether the game's current language is Chinese.
+fn chinese() -> bool {
+    horizon_client_core::lang::current().is_some_and(|language| language.code.starts_with("zh"))
+}
+
+static LABELS: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
+    [
+        // Hub frame
+        ("Horizon Control Hub", "Horizon 控制中心"),
+        ("Starling Control Hub", "Starling 控制中心"),
+        (
+            "Configure touch controls, virtual mouse & feedback",
+            "设置触控、虚拟鼠标与反馈",
+        ),
+        ("Configure touch controls...", "设置触控..."),
+        (
+            "Configure control appearance & behavior",
+            "设置按键外观与行为",
+        ),
+        ("Recommended", "推荐"),
+        ("Controls", "控制"),
+        ("Aiming", "瞄准"),
+        ("Buttons", "按键"),
+        ("Advanced", "高级"),
+        ("Done", "完成"),
+        ("Save", "保存"),
+        ("Cancel", "取消"),
+        ("Back", "返回"),
+        ("Confirm", "确认"),
+        ("Close", "关闭"),
+        ("Settings", "设置"),
+        ("Copy", "复制"),
+        ("Add", "添加"),
+        ("None", "无"),
+        ("Normal", "正常"),
+        ("Protected", "受保护"),
+        ("Props", "属性"),
+        ("Keys", "按键"),
+        ("Zoom", "缩放"),
+        ("Built-in", "内置"),
+        ("Button", "按键"),
+        ("Chat", "聊天"),
+        ("Inventory", "背包"),
+        ("Pause", "暂停"),
+        ("Resume", "继续"),
+        ("Attack", "攻击"),
+        ("Pick", "选取"),
+        ("Drop", "丢弃"),
+        ("Swap", "换手"),
+        ("Crosshair", "准星"),
+        ("Camera", "视角"),
+        ("Mouse", "鼠标"),
+        ("Gamepad", "手柄"),
+        ("Launcher", "启动器"),
+        ("Open Logs", "打开日志"),
+        ("MCPE Controls", "MCPE 触控"),
+        ("GoyControl HUD", "GoyControl 界面"),
+        ("GoyControl", "GoyControl"),
+        ("Switch Control System", "切换控制系统"),
+        ("Customize Controls", "自定义控制"),
+        ("Configure touch controls", "设置触控"),
+        ("Control Presets", "控制预设"),
+        ("Custom Preset", "自定义预设"),
+        ("Preset", "预设"),
+        ("Reset Sizes", "重置尺寸"),
+        ("Touch Look Sensitivity", "触控视角灵敏度"),
+        ("Virtual Mouse Button", "虚拟鼠标按钮"),
+        ("Virtual Mouse Speed", "虚拟鼠标速度"),
+        ("Keyboard Button", "键盘按钮"),
+        ("Gyroscope Aiming", "陀螺仪瞄准"),
+        ("Gyroscope Sensitivity", "陀螺仪灵敏度"),
+        ("Invert Y-Axis", "反转 Y 轴"),
+        ("In-Game Animations", "游戏内动画"),
+        ("Auto-Jump", "自动跳跃"),
+        ("Toggle Sprint", "切换疾跑"),
+        ("Toggle Virtual Mouse", "切换虚拟鼠标"),
+        ("Inventory Walk Controls", "背包内移动控制"),
+        ("Pointer Size", "指针大小"),
+        ("Hotbar Size", "快捷栏大小"),
+        ("Hotbar Magnifier", "快捷栏放大"),
+        ("Control Presets", "控制预设"),
+        // Hub sections
+        (
+            "REAL-TIME 3D RESOLUTION & PERFORMANCE",
+            "实时 3D 分辨率与性能",
+        ),
+        (
+            "Real-Time 3D Resolution Scale (Zero-Lag)",
+            "实时 3D 渲染比例（零延迟）",
+        ),
+        (
+            "FAST AIM, VIRTUAL MOUSE & CONTROLS",
+            "快速瞄准、虚拟鼠标与控制",
+        ),
+        (
+            "AIMING, VIRTUAL MOUSE & GYROSCOPE",
+            "瞄准、虚拟鼠标与陀螺仪",
+        ),
+        ("POINTER, CAMERA & AIM", "指针、视角与瞄准"),
+        ("CONTROL MODE", "控制模式"),
+        (
+            "BUTTON SIZING, HANDEDNESS & BEHAVIOR",
+            "按键尺寸、左右手与行为",
+        ),
+        (
+            "BUTTON STYLE, ICON BADGE & OPACITY",
+            "按键样式、图标角标与透明度",
+        ),
+        (
+            "SHAPE GEOMETRY, STROKE & ASPECT RATIO",
+            "形状几何、描边与宽高比",
+        ),
+        ("STICK KNOB DIMENSIONS & STROKE", "摇杆头尺寸与描边"),
+        (
+            "ANALOG BASE RING GEOMETRY & INPUT MODE",
+            "摇杆底盘环几何与输入模式",
+        ),
+        (
+            "ACTIVE TOUCH ZONE & VISIBILITY RULES",
+            "触控生效区与可见性规则",
+        ),
+        (
+            "QUICK DESKTOP KEYS & CUSTOM INPUT",
+            "快速桌面按键与自定义输入",
+        ),
+        ("FEEDBACK, GAMEPLAY & SHORTCUTS", "反馈、玩法与快捷键"),
+        ("KEYBOARD BINDING (EXCLUSIVE)", "键盘绑定（互斥）"),
+        (
+            "MOUSE / ACTION BINDING (EXCLUSIVE)",
+            "鼠标／动作绑定（互斥）",
+        ),
+        ("BASE COLOR", "底色"),
+        ("STICK COLOR", "摇杆颜色"),
+        ("BUTTON COLOR", "按键颜色"),
+        ("STROKE COLOR", "描边颜色"),
+        ("NEW PRESET NAME", "新预设名称"),
+        ("PRESET NAME", "预设名称"),
+        ("DESCRIPTION", "描述"),
+        ("Component Properties", "组件属性"),
+        ("Hint Label", "提示文字"),
+        ("Icon Badge", "图标角标"),
+        ("Global Button Scale", "全局按键缩放"),
+        ("Left-Handed Layout", "左手布局"),
+        // Control systems and modes
+        ("Vanilla touch controls", "原版触控"),
+        ("Joystick + Crosshair", "摇杆 + 准星"),
+        ("Joystick + Tap to Interact", "摇杆 + 点击交互"),
+        ("D-Pad + Crosshair/Touch", "十字键 + 准星/触控"),
+        ("Split Touch (Aim & Look)", "分离触控（瞄准与视角）"),
+        ("MCPE (Default)", "MCPE（默认）"),
+        ("Move: Joystick", "移动：摇杆"),
+        ("Move: D-Pad", "移动：十字键"),
+        ("Move: Tap Stick", "移动：点击摇杆"),
+        ("Movement & Aim Mode", "移动与瞄准模式"),
+        ("Joystick & Analog Base Inspector", "摇杆与底盘检查器"),
+        // Toggles and their values
+        ("Visible in Game", "游戏中可见"),
+        ("Visible in Menu", "菜单中可见"),
+        ("Visible: YES", "可见：是"),
+        ("Visible: NO", "可见：否"),
+        ("Hidden: SHOWN", "隐藏：显示"),
+        ("Hidden: HIDE", "隐藏：隐藏"),
+        ("Active", "启用"),
+        ("Inactive (Cleared)", "未启用（已清除）"),
+        ("Unassigned", "未绑定"),
+        ("Tap to type", "点击输入"),
+        ("Grid Snap: ON", "网格吸附：开"),
+        ("Grid Snap: OFF", "网格吸附：关"),
+        ("Swipe: ON", "滑动：开"),
+        ("Swipe: OFF", "滑动：关"),
+        ("Pass-Thru: ON", "穿透：开"),
+        ("Pass-Thru: OFF", "穿透：关"),
+        ("UI vibration: ON", "界面振动：开"),
+        ("UI vibration: OFF", "界面振动：关"),
+        ("Gameplay vibration: ON", "游戏振动：开"),
+        ("Gameplay vibration: OFF", "游戏振动：关"),
+        ("Area: Fixed", "区域：固定"),
+        ("Area: Follow", "区域：跟随"),
+        ("Area: Mid-Left", "区域：左中"),
+        ("Area: Right Side", "区域：右侧"),
+        ("Circle/Pill", "圆/胶囊"),
+        ("Square", "方形"),
+        ("Rounded", "圆角"),
+        ("Diamond", "菱形"),
+        ("Hexagon", "六边形"),
+        ("Cut Octagon", "切角八边形"),
+        ("Amber", "琥珀"),
+        ("Crimson", "绯红"),
+        ("Cyan", "青色"),
+        ("Emerald", "翡翠"),
+        ("Lavender", "薰衣草"),
+        ("Obsidian", "黑曜石"),
+        ("Snow", "雪白"),
+        ("Violet", "紫罗兰"),
+        // Descriptions
+        (
+            "Off by default; enable for desktop pointer in menus & inventory",
+            "默认关闭；开启后在菜单与背包中使用桌面指针",
+        ),
+        (
+            "Show Keys beside Back; fields still open the keyboard automatically",
+            "在返回键旁显示按键；输入框仍会自动弹出键盘",
+        ),
+        (
+            "Windows 11 pointer; auto-shows when MCPE controls are hidden",
+            "Windows 11 指针；MCPE 触控隐藏时自动显示",
+        ),
+        (
+            "Pause the game and its sound when Horizon PE leaves the screen",
+            "Horizon PE 离开屏幕时暂停游戏与声音",
+        ),
+        (
+            "Pause the game and its sound when Starling leaves the screen",
+            "Starling 离开屏幕时暂停游戏与声音",
+        ),
+        (
+            "Animated block textures, view bobbing, FOV transitions & menu motion",
+            "方块动画纹理、视角摇晃、视场过渡与菜单动效",
+        ),
+        (
+            "Use center crosshair instead of tap-anywhere interaction",
+            "使用中心准星而不是点击任意处交互",
+        ),
+        (
+            "Keep movement controls active while inventory is open",
+            "打开背包时保持移动按键可用",
+        ),
+        (
+            "Latch sprint on tap instead of holding",
+            "点击锁定疾跑，而不是长按",
+        ),
+        (
+            "Automatically jump when walking into 1-block ledges",
+            "走向一格高差时自动跳跃",
+        ),
+        (
+            "Show the picked slot bigger above the hotbar",
+            "在快捷栏上方放大显示选中的格子",
+        ),
+        ("Show the swap-hands button", "显示换手按钮"),
+        ("Reverse vertical camera look direction", "反转垂直视角方向"),
+        (
+            "Tilt device for fine camera and bow aiming",
+            "倾斜设备进行精细视角与弓箭瞄准",
+        ),
+        (
+            "Customize stick knob, analog base ring, active zone & visibility",
+            "调整摇杆头、底盘环、生效区与可见性",
+        ),
+        (
+            "Customize style, icon, opacity, shape, stroke & visibility",
+            "调整样式、图标、透明度、形状、描边与可见性",
+        ),
+        (
+            "Customize visual style, icon badge, geometry, stroke & events",
+            "调整视觉样式、图标角标、几何、描边与事件",
+        ),
+        (
+            "Exclusive binding: Keyboard OR Mouse (selecting one clears the other).",
+            "互斥绑定：键盘或鼠标（选择其一会清除另一个）。",
+        ),
+        (
+            "Exclusive Binding (Keyboard OR Mouse) • Icon, style & geometry",
+            "互斥绑定（键盘或鼠标）· 图标、样式与几何",
+        ),
+        (
+            "Open 104-key PC keyboard, mouse buttons, scroll wheel & actions",
+            "打开 104 键 PC 键盘、鼠标按键、滚轮与动作",
+        ),
+        (
+            "Full 104-Key horizontal PC keyboard",
+            "完整 104 键横向 PC 键盘",
+        ),
+        (
+            "Authoritative toggle for MCPE and GoyControl menus",
+            "MCPE 与 GoyControl 菜单的总开关",
+        ),
+        ("Configure touch controls", "设置触控"),
+        ("Open layout editor", "打开布局编辑器"),
+        ("Open layout & property studio", "打开布局与属性工作台"),
+        (
+            "Reset in-game vs in-menu visibility flags for active system",
+            "重置当前系统的游戏内／菜单可见性标记",
+        ),
+        (
+            "Bind 1 key (clears mouse binding)",
+            "绑定 1 个按键（清除鼠标绑定）",
+        ),
+        (
+            "Bind 1 mouse/action (clears key)",
+            "绑定 1 个鼠标键／动作（清除按键）",
+        ),
+        ("Clear / Unassign Slot", "清除／解除该槽位"),
+        ("Mouse & Actions", "鼠标与动作"),
+        ("Mouse & Actions", "鼠标与动作"),
+        ("Mouse & Actions", "鼠标与动作"),
+        ("Left Click (LMB)", "左键（LMB）"),
+        ("Right Click (RMB)", "右键（RMB）"),
+        ("Middle Click (MMB)", "中键（MMB）"),
+        ("Mouse 4 (Back)", "鼠标 4（后退）"),
+        ("Mouse 5 (Forward)", "鼠标 5（前进）"),
+        ("Scroll Wheel Up", "滚轮向上"),
+        ("Scroll Wheel Down", "滚轮向下"),
+        ("Mouse Look Area", "鼠标视角区域"),
+        ("Keyboard Key", "键盘按键"),
+        ("Text Only", "仅文本"),
+        ("Force Kill", "强制结束"),
+        ("Reset Canvas to Default Layout", "将画布恢复为默认布局"),
+        ("Reset Shape & Scale", "重置形状与缩放"),
+        ("Delete Button", "删除按键"),
+        ("Button limit reached", "已达按键数量上限"),
+        ("Discard & Exit", "放弃并退出"),
+        ("Apply Standard Menu Visibility", "应用标准菜单可见性"),
+        ("Preset Vis for All", "应用到所有预设"),
+        ("Send Custom Input", "发送自定义输入"),
+        (
+            "Send Custom Input (Keyboard / Mouse / Action)",
+            "发送自定义输入（键盘／鼠标／动作）",
+        ),
+        (
+            "Send Custom Input — Choose Input Type",
+            "发送自定义输入 — 选择输入类型",
+        ),
+        (
+            "Send Custom Input — Full PC Keyboard (Tap or Swipe)",
+            "发送自定义输入 — 完整 PC 键盘（点按或滑动）",
+        ),
+        (
+            "Send Custom Input — Mouse Buttons, Wheel & Actions",
+            "发送自定义输入 — 鼠标按键、滚轮与动作",
+        ),
+        ("Assign Event Slot", "分配事件槽位"),
+        (
+            "Assign Event Slot — Choose Input Type",
+            "分配事件槽位 — 选择输入类型",
+        ),
+        (
+            "Event Slot — Full PC Keyboard (Tap or Swipe)",
+            "事件槽位 — 完整 PC 键盘（点按或滑动）",
+        ),
+        (
+            "Event Slot — Mouse Buttons, Wheel, Look & Actions",
+            "事件槽位 — 鼠标按键、滚轮、视角与动作",
+        ),
+        (
+            "MCPE Custom Button — Choose Exclusive Binding",
+            "MCPE 自定义按键 — 选择互斥绑定",
+        ),
+        (
+            "MCPE Exclusive Keyboard Binding (Clears Mouse)",
+            "MCPE 键盘互斥绑定（清除鼠标）",
+        ),
+        (
+            "MCPE Exclusive Mouse/Action Binding (Clears Keyboard Binding)",
+            "MCPE 鼠标／动作互斥绑定（清除键盘绑定）",
+        ),
+        ("Back", "返回"),
+        ("Action: Attack / Mine", "动作：攻击／挖掘"),
+        ("Action: Use / Place", "动作：使用／放置"),
+        ("Action: Jump", "动作：跳跃"),
+        ("Action: Sneak", "动作：潜行"),
+        ("Action: Sprint", "动作：疾跑"),
+        ("Action: Inventory (E)", "动作：背包（E）"),
+        ("Action: Swap Hands (F)", "动作：换手（F）"),
+        ("Action: Open Chat (T)", "动作：打开聊天（T）"),
+        ("Action: Command (/)", "动作：命令（/）"),
+        ("Action: Drop Item (Q)", "动作：丢弃物品（Q）"),
+        ("Action: Perspective (F5)", "动作：视角（F5）"),
+        ("Action: Pick Block", "动作：选取方块"),
+        ("Action: Player List", "动作：玩家列表"),
+        ("Action: Screenshot (F2)", "动作：截图（F2）"),
+        ("Action: Debug Info (F3)", "动作：调试信息（F3）"),
+        ("Action: Hide HUD (F1)", "动作：隐藏界面（F1）"),
+        ("Action: Advancements (L)", "动作：进度（L）"),
+        ("Use/Potion", "使用／药水"),
+        ("Swap/Drop", "换手／丢弃"),
+        ("Inv", "背包"),
+        ("Adv", "进度"),
+        ("Debug/Cmd", "调试/命令"),
+        ("Offhand Button", "副手按钮"),
+        ("Separate Shield Button", "独立盾牌按钮"),
+        (
+            "Off uses crouching to raise the shield",
+            "关闭时用潜行来举盾",
+        ),
+        ("Unsaved Layout Changes", "布局改动未保存"),
+        (
+            "Save your changes before leaving, or go back without saving?",
+            "离开前保存改动，还是不保存直接返回？",
+        ),
+        (
+            "Default layout cannot be overwritten. Please create a new preset below.",
+            "默认布局不可覆盖，请在下方新建预设。",
+        ),
+        (
+            "Default preset is protected and cannot be replaced. Create a new preset below.",
+            "默认预设受保护，无法替换，请在下方新建预设。",
+        ),
+        ("Option A: Replace existing preset", "选项 A：替换现有预设"),
+        (
+            "Option A: Replace existing preset (Protected)",
+            "选项 A：替换现有预设（受保护）",
+        ),
+        (
+            "OPTION B: CREATE A NEW PRESET AS...",
+            "选项 B：另存为新预设...",
+        ),
+        ("Create Independent Preset Copy", "创建独立的预设副本"),
+        ("Create New Preset & Save", "新建预设并保存"),
+        (
+            "Save Preset (Replace / Save As...)",
+            "保存预设（替换／另存为...）",
+        ),
+        ("Save Preset Details", "保存预设信息"),
+        ("Edit Preset Name & Description", "编辑预设名称与描述"),
+        (
+            "Copy Preset Layout — Enter Name & Description",
+            "复制预设布局 — 输入名称与描述",
+        ),
+        ("Replace & Save", "替换并保存"),
+        ("Save Preset", "保存预设"),
+        (
+            "Tap any physical key, use System Keyboard, or pick from the PC layout below.",
+            "按任意实体键、使用系统键盘，或从下方 PC 布局中选择。",
+        ),
+        (
+            "Press any key on your keyboard to bind it to this slot.",
+            "按下键盘上的任意键即可绑定到该槽位。",
+        ),
+        (
+            "Type the label, then press Enter. Empty = default name.",
+            "输入名称后按回车。留空表示使用默认名称。",
+        ),
+        (
+            "Tap Name or Desc to type; press Enter, then tap Create New Preset.",
+            "点击名称或描述输入；按回车，然后点“新建预设”。",
+        ),
+        (
+            "Tap a field to type; press Enter to close keyboard, then tap Save below.",
+            "点击输入框输入；按回车收起键盘，然后点下方“保存”。",
+        ),
+        (
+            "You have modified your control layout in this session.",
+            "你在本次会话中修改了控制布局。",
+        ),
+        ("Undid last change.", "已撤销上一步修改。"),
+        ("Redid change.", "已重做修改。"),
+        ("Present in the background", "后台存在"),
+        ("Pause in the Background", "后台暂停"),
+        ("Pause in the", "后台暂停"),
+        ("UI vibration", "界面振动"),
+    ]
+    .into_iter()
+    .collect()
+});
+
+/// The Chinese label for `text`, else `text` itself.
+pub fn translate(text: &str) -> &str {
+    if !chinese() {
+        return text;
+    }
+    LABELS.get(text).copied().unwrap_or(text)
+}
